@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FREDCOMMANDE - Système Intégral</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        :root { --accent: #f39c12; --dark: #1a1a2e; --success: #27ae60; --danger: #e74c3c; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); padding-bottom: 90px; }
+        nav { background: var(--dark); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+        .logo { font-size: 1.4rem; font-weight: 900; color: var(--accent); }
+        .btn-nav { background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 6px 15px; border-radius: 20px; cursor: pointer; transition: 0.3s; }
+        .btn-nav:hover { background: var(--accent); color: white; }
+        
+        #admin-panel { display: none; background: #1e1e38; color: white; padding: 20px; border-bottom: 5px solid var(--accent); animation: slideDown 0.4s; }
+        @keyframes slideDown { from {transform: translateY(-20px); opacity: 0;} to {transform: translateY(0); opacity: 1;} }
+        
+        .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; }
+        .admin-card { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+        
+        .container { max-width: 900px; margin: 20px auto; padding: 0 15px; }
+        .item-card { background: white; border-radius: 12px; padding: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); border-left: 4px solid var(--accent); }
+        .btn-add { background: var(--success); color: white; border: none; padding: 10px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        
+        #cart-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--dark); color: white; padding: 15px 30px; border-radius: 40px; display: none; z-index: 999; box-shadow: 0 5px 15px rgba(0,0,0,0.3); cursor: pointer; }
+        
+        #modal-commande { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.98); z-index: 2000; color: white; text-align: center; overflow-y: auto; padding-top: 15px; }
+        video { width: 85%; max-width: 300px; border-radius: 15px; border: 2px solid var(--accent); margin-bottom: 10px; }
+        .input-f { width: 90%; max-width: 350px; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 1rem; }
+        
+        .order-row { background: white; color: #222; padding: 12px; border-radius: 8px; margin-bottom: 10px; font-size: 0.85rem; border-left: 6px solid #ccc; text-align: left; }
+        .btn-status { border: none; padding: 5px 10px; border-radius: 4px; color: white; cursor: pointer; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="logo">FREDCOMMANDE</div>
+        <button id="btn-admin-access" class="btn-nav" onclick="authAdmin()">Gérant</button>
+        <button id="btn-admin-quit" class="btn-nav" onclick="quitterAdmin()" style="display:none; border-color:var(--danger); color:var(--danger)">Quitter</button>
+    </nav>
+
+    <div id="admin-panel">
+        <div class="admin-grid">
+            <div class="admin-card">
+                <h4 style="color:var(--accent); margin-top:0">🔑 Sécurité & Accès</h4>
+                <div id="qrcode" style="background:white; padding:5px; display:inline-block; border-radius:5px;"></div>
+                <input type="password" id="new-pass" placeholder="Nouveau Mot de passe" class="input-f" style="margin-top:10px;">
+                <button onclick="changePassword()" style="width:100%; background:var(--accent); border:none; padding:10px; border-radius:8px; cursor:pointer;">Mettre à jour le code</button>
+            </div>
+            
+            <div class="admin-card">
+                <h4>🥘 Menu & Gestion</h4>
+                Taux 1$ = <input type="number" id="taux-val" value="2800" onchange="updateSettings()" style="width:70px; padding:5px; border-radius:4px;"> FC
+                <hr style="opacity:0.1">
+                <input type="hidden" id="edit-key">
+                <input type="text" id="m-nom" class="input-f" placeholder="Nom du produit">
+                <input type="number" id="m-prix" class="input-f" placeholder="Prix en $">
+                <button class="btn-add" id="btn-save-prod" onclick="saveProduct()" style="width:100%; background:var(--accent); color:var(--dark)">💾 Enregistrer le Produit</button>
+                <div id="admin-menu-list" style="margin-top:10px; max-height:120px; overflow-y:auto;"></div>
+            </div>
+
+            <div class="admin-card">
+                <h4>📥 Commandes Reçues</h4>
+                <div id="admin-orders-list" style="max-height: 250px; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>🍴 Menu du Jour</h2>
+        <div id="client-menu-list">Chargement des délices...</div>
+        
+        <hr style="opacity:0.1; margin:30px 0;">
+        <h3>📌 Suivi de mes commandes</h3>
+        <div id="suivi-client-list"></div>
+    </div>
+
+    <div id="cart-bar" onclick="ouvrirFinalisation()">🛒 MON PANIER (<span id="cart-count">0</span>)</div>
+
+    <div id="modal-commande">
+        <h2>Dernière étape</h2>
+        <input type="text" id="c-nom" class="input-f" placeholder="Votre Nom et Prénom">
+        <input type="tel" id="c-tel" class="input-f" placeholder="Votre n° WhatsApp">
+        <p>Souriez ! On prend une photo :</p>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <div id="loader" style="display:none; color:var(--accent); font-weight:bold; margin-bottom:10px;">📍 Localisation de l'adresse en cours...</div>
+        <button class="btn-add" style="width:85%; padding:18px; font-size:1.1rem" onclick="envoyerCommande()">🚀 ENVOYER MA COMMANDE</button>
+        <br><button onclick="fermerModal()" style="background:none; border:none; color:white; margin-top:20px; cursor:pointer; text-decoration:underline;">Retour au menu</button>
+    </div>
+
+<script>
+    // --- CONFIGURATION FIREBASE ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyDlW0Ox1KNyULgA_0MShwgMwubj51pQr98",
+        authDomain: "fredcommande-f85d7.firebaseapp.com",
+        projectId: "fredcommande-f85d7",
+        storageBucket: "fredcommande-f85d7.firebasestorage.app",
+        messagingSenderId: "512566545280",
+        appId: "1:512566545280:web:c9a6c97ff87ac357c14f65",
+        databaseURL: "https://fredcommande-f85d7-default-rtdb.firebaseio.com/"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let panier = [];
+    let currentPass = "12345";
+
+    // --- SYNCHRONISATION EN TEMPS RÉEL ---
+    
+    // 1. Charger le Mot de Passe et le Taux
+    db.ref('settings/password').on('value', snap => { if(snap.val()) currentPass = snap.val(); });
+    db.ref('settings/taux').on('value', snap => { 
+        if(snap.val()) document.getElementById('taux-val').value = snap.val();
+        renderMenu(); 
+    });
+
+    // 2. Charger le Menu
+    db.ref('menu').on('value', snap => {
+        renderMenu(snap);
+    });
+
+    // 3. Charger les Commandes
+    db.ref('commandes').on('value', snap => {
+        const aList = document.getElementById('admin-orders-list');
+        const sList = document.getElementById('suivi-client-list');
+        aList.innerHTML = ""; sList.innerHTML = "";
+        
+        snap.forEach(child => {
+            const c = child.val();
+            const key = child.key;
+            
+            // Affichage Admin
+            aList.insertAdjacentHTML('afterbegin', `
+                <div class="order-row" style="border-left-color:${c.status==='OK'?'#27ae60':(c.status==='REFUS'?'#e74c3c':'#f39c12')}">
+                    <img src="${c.photo}" style="width:40px; height:40px; float:right; border-radius:5px; object-fit:cover">
+                    <strong>${c.nom}</strong><br>
+                    📞 ${c.tel}<br>🍴 ${c.items}<br>
+                    <small>📍 ${c.adresse}</small>
+                    <div style="margin-top:8px;">
+                        <button class="btn-status" onclick="updateStatus('${key}','OK')" style="background:var(--success)">Valider</button>
+                        <button class="btn-status" onclick="updateStatus('${key}','REFUS')" style="background:var(--danger)">Refuser</button>
+                        ${c.status==='OK' ? `<button class="btn-status" onclick="partagerRapport('${key}')" style="background:#25D366">Rapport WA</button>` : ''}
+                    </div>
+                </div>`);
+
+            // Affichage Client
+            sList.insertAdjacentHTML('afterbegin', `
+                <div class="item-card" style="border-left-color:${c.status==='OK'?'#27ae60':(c.status==='REFUS'?'#e74c3c':'#f39c12')}">
+                    <div><strong>Commande ${c.id}</strong><br>
+                    <small>${c.status==='OK'?'✅ Validée - En préparation':(c.status==='REFUS'?'❌ Refusée':'⏳ En attente de validation')}</small></div>
+                </div>`);
+        });
+    });
+
+    // --- FONCTIONS LOGIQUE ---
+
+    function renderMenu() {
+        const tx = document.getElementById('taux-val').value;
+        const cList = document.getElementById('client-menu-list');
+        const aListMenu = document.getElementById('admin-menu-list');
+        
+        db.ref('menu').once('value', snap => {
+            cList.innerHTML = ""; aListMenu.innerHTML = "";
+            if(!snap.exists()) { cList.innerHTML = "Aucun produit disponible."; return; }
+            
+            snap.forEach(child => {
+                const p = child.val();
+                const k = child.key;
+                // Vue Client
+                cList.insertAdjacentHTML('beforeend', `
+                    <div class="item-card">
+                        <div><strong>${p.nom}</strong><br><span style="color:var(--success)">${p.prix}$</span> <small>(${p.prix * tx} FC)</small></div>
+                        <button class="btn-add" onclick="ajouterAuPanier('${p.nom}', ${p.prix})">Ajouter</button>
+                    </div>`);
+                // Vue Admin (liste de gestion)
+                aListMenu.insertAdjacentHTML('beforeend', `
+                    <div style="font-size:0.75rem; display:flex; justify-content:space-between; background:rgba(255,255,255,0.05); padding:5px; margin-bottom:2px; border-radius:4px;">
+                        <span>${p.nom}</span>
+                        <div>
+                            <button onclick="editProduct('${k}','${p.nom}',${p.prix})" style="background:none; border:none; cursor:pointer; color:cyan">✏️</button>
+                            <button onclick="db.ref('menu/${k}').remove()" style="background:none; border:none; cursor:pointer; color:red">🗑️</button>
+                        </div>
+                    </div>`);
+            });
+        });
+    }
+
+    function saveProduct() {
+        const n = document.getElementById('m-nom').value;
+        const p = document.getElementById('m-prix').value;
+        const key = document.getElementById('edit-key').value;
+        if(n && p) {
+            if(key) { db.ref('menu/'+key).update({nom:n, prix:parseFloat(p)}); document.getElementById('edit-key').value=""; }
+            else { db.ref('menu').push({nom:n, prix:parseFloat(p)}); }
+            document.getElementById('m-nom').value=""; document.getElementById('m-prix').value="";
+        }
+    }
+
+    function editProduct(k, n, p) {
+        document.getElementById('m-nom').value = n;
+        document.getElementById('m-prix').value = p;
+        document.getElementById('edit-key').value = k;
+        document.getElementById('m-nom').focus();
+    }
+
+    function ajouterAuPanier(n, p) {
+        panier.push({nom:n, prix:p});
+        document.getElementById('cart-bar').style.display='block';
+        document.getElementById('cart-count').innerText = panier.length;
+    }
+
+    async function ouvrirFinalisation() {
+        document.getElementById('modal-commande').style.display='block';
+        const stream = await navigator.mediaDevices.getUserMedia({ video: {facingMode:"user"} });
+        document.getElementById('video').srcObject = stream;
+        window.activeStream = stream;
+    }
+
+    function envoyerCommande() {
+        const nom = document.getElementById('c-nom').value;
+        const tel = document.getElementById('c-tel').value;
+        if(!nom || !tel) return alert("Veuillez entrer votre nom et téléphone");
+        
+        document.getElementById('loader').style.display='block';
+        const v = document.getElementById('video'), canvas = document.getElementById('canvas');
+        canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+        canvas.getContext('2d').drawImage(v, 0, 0);
+        const photo = canvas.toDataURL('image/jpeg', 0.6);
+
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            let adrStr = "Lubumbashi, Haut-Katanga";
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
+                const data = await res.json();
+                const a = data.address;
+                adrStr = `Av: ${a.road || '?'}, Q: ${a.suburb || '?'}, Commune: ${a.city_district || a.city || '?'}`;
+            } catch(e) {}
+
+            const cmd = {
+                id: "#"+Math.random().toString(36).substr(2,4).toUpperCase(),
+                nom: nom, tel: tel, photo: photo, adresse: adrStr,
+                items: panier.map(x=>x.nom).join(', '),
+                status: 'PENDING', time: Date.now()
+            };
+            
+            db.ref('commandes').push(cmd);
+            panier = []; document.getElementById('cart-bar').style.display='none';
+            fermerModal(); document.getElementById('loader').style.display='none';
+            alert("Commande envoyée avec succès !");
+        }, () => alert("La localisation est requise pour commander."));
+    }
+
+    function partagerRapport(key) {
+        db.ref('commandes/'+key).once('value', snap => {
+            const c = snap.val();
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(22); doc.text("RAPPORT FREDCOMMANDE", 105, 20, {align:'center'});
+            doc.setFontSize(12);
+            doc.text(`NUMERO : ${c.id}`, 20, 40);
+            doc.text(`NOM CLIENT : ${c.nom}`, 20, 50);
+            doc.text(`TELEPHONE : ${c.tel}`, 20, 60);
+            doc.text(`ARTICLES : ${c.items}`, 20, 70);
+            doc.text(`ADRESSE REELLE :`, 20, 85);
+            doc.setFontSize(10); doc.text(c.adresse, 20, 95, {maxWidth: 160});
+            doc.addImage(c.photo, 'JPEG', 20, 110, 60, 45);
+            doc.save(`Rapport_${c.id}.pdf`);
+            
+            const textWA = `*RAPPORT FREDCOMMANDE*\nID: ${c.id}\nClient: ${c.nom}\nAdresse: ${c.adresse}\nArticles: ${c.items}`;
+            window.open(`https://wa.me/${c.tel}?text=${encodeURIComponent(textWA)}`);
+        });
+    }
+
+    function authAdmin() {
+        if(prompt("Mot de passe Gérant :") === currentPass) {
+            document.getElementById('admin-panel').style.display='block';
+            document.getElementById('btn-admin-access').style.display='none';
+            document.getElementById('btn-admin-quit').style.display='inline';
+            document.getElementById("qrcode").innerHTML="";
+            new QRCode(document.getElementById("qrcode"), { text: window.location.href, width: 90, height: 90 });
+        } else { alert("Accès refusé !"); }
+    }
+
+    function quitterAdmin() {
+        document.getElementById('admin-panel').style.display='none';
+        document.getElementById('btn-admin-quit').style.display='none';
+        document.getElementById('btn-admin-access').style.display='inline';
+    }
+
+    function changePassword() {
+        const np = document.getElementById('new-pass').value;
+        if(np) { db.ref('settings').update({password: np}); alert("Nouveau mot de passe enregistré !"); }
+    }
+
+    function updateSettings() { db.ref('settings').update({taux: document.getElementById('taux-val').value}); }
+    function updateStatus(k, s) { db.ref('commandes/'+k).update({status: s}); }
+    function fermerModal() { document.getElementById('modal-commande').style.display='none'; if(window.activeStream) window.activeStream.getTracks().forEach(t=>t.stop()); }
+</script>
+</body>
+</html>
